@@ -12,8 +12,9 @@ from urllib.parse import quote
 
 import requests
 from dotenv import load_dotenv
-from flask import Flask, render_template, request, send_file
+from flask import Flask, abort, render_template, request, send_file
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+from werkzeug.exceptions import HTTPException
 
 
 BRAVE_IMAGES_URL = "https://api.search.brave.com/res/v1/images/search"
@@ -24,6 +25,7 @@ CACHE_PATH = Path(__file__).with_name("api_cache.sqlite")
 ERROR_IMAGE_PATH = Path(__file__).with_name("error.png")
 LOGO_IMAGE_PATH = Path(__file__).with_name("logo.png")
 IMPACT_FONT_PATH = Path(__file__).with_name("Impact.ttf")
+BLOCKLIST = json.loads(Path(__file__).with_name("blocklist.json").read_text())
 load_dotenv()
 app = Flask(__name__)
 
@@ -39,6 +41,17 @@ def normalize_text(value: str) -> str:
 def normalize_url_text(value: str) -> str:
     """Keep original generator URLs readable: `no_more` becomes `no more`."""
     return normalize_text(value.replace("_", " "))
+
+
+def blocked_meme_path(path: str) -> bool:
+    parts = path.lower().removeprefix("/").split("/")
+    if len(parts) > 1 or any(part.startswith(".") for part in parts):
+        return True
+    name = parts[0]
+    if name in BLOCKLIST["names"] or any(name.startswith(prefix) for prefix in BLOCKLIST["prefixes"]):
+        return True
+    extension = Path(name.rstrip("~")).suffix.removeprefix(".")
+    return extension in BLOCKLIST["extensions"] or (extension.startswith("php") and extension[3:].isdigit())
 
 
 def cache_key(namespace: str, value: str) -> str:
@@ -213,6 +226,8 @@ def generate():
 @app.get("/<path:meme_text>")
 def generate_from_url(meme_text: str):
     """Generate an image directly from a shareable URL, as in the original app."""
+    if blocked_meme_path(request.path):
+        abort(404)
     bottom_text = normalize_url_text(meme_text)
     image_query = normalize_url_text(request.args.get("q", ""))
     return generate_response(bottom_text, image_query)
@@ -220,6 +235,8 @@ def generate_from_url(meme_text: str):
 
 @app.errorhandler(Exception)
 def unexpected_error(_error):
+    if isinstance(_error, HTTPException):
+        return _error
     return error_response()
 
 

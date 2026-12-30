@@ -20,4 +20,12 @@ The optional `q` parameter controls the Brave image search independently of the 
 
 `http://localhost:8000/no_more_meetings?q=tired_office_worker`
 
+Direct meme URLs return HTTP 404 for common scanner paths before searching Brave.
+Blocked names, prefixes, and file extensions are listed in `blocklist.json`:
+hidden path components (such as `.env` or `.git`), nested paths, common configuration,
+script, backup, and archive file extensions, and known scanner targets such as
+`/wp-admin`, `/phpinfo`, and `/actuator`. Matching is case-insensitive. `/robots.txt`
+and `/favicon.ico` also return 404. Explicit app routes and static assets remain
+available. Use `/api/generate?text=...` for meme text containing restricted paths.
+
 Brave results, downloaded source images, and rendered memes are cached locally for 12 hours in `api_cache.sqlite`.
