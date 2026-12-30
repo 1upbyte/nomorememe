@@ -216,18 +216,11 @@ def favicon():
     return send_file(LOGO_IMAGE_PATH, mimetype="image/png", max_age=60 * 60 * 24 * 30)
 
 
-@app.get("/api/generate")
-def generate():
-    bottom_text = normalize_text(request.args.get("text", ""))
-    image_query = normalize_url_text(request.args.get("q", ""))
-    return generate_response(bottom_text, image_query)
-
-
 @app.get("/<path:meme_text>")
 def generate_from_url(meme_text: str):
     """Generate an image directly from a shareable URL, as in the original app."""
     if blocked_meme_path(request.path):
-        abort(404)
+        abort(404, description="This URL is reserved and cannot be used for a meme.")
     bottom_text = normalize_url_text(meme_text)
     image_query = normalize_url_text(request.args.get("q", ""))
     return generate_response(bottom_text, image_query)
@@ -236,7 +229,10 @@ def generate_from_url(meme_text: str):
 @app.errorhandler(Exception)
 def unexpected_error(_error):
     if isinstance(_error, HTTPException):
-        return _error
+        response = _error.get_response()
+        response.data = app.json.dumps({"error": _error.description})
+        response.content_type = "application/json"
+        return response
     return error_response()
 
 
